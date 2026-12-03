@@ -11,12 +11,12 @@
 | Thứ tự | Câu hỏi truy vết Actor | Nguồn ánh xạ từ Bước 1 | Kết quả Truy vết Đã Chốt (`[Đã xác nhận]`) |
 |:---:|---|---|---|
 | **Câu 1** | **Ai trực tiếp đưa dữ liệu mới vào hệ thống?** *(Primary Actor)* | Câu 1, Câu 2 & `DEC-01` | **Hệ thống 24h (`EXT-01`):** Khi đơn sửa tại nhà (`Type = 1`) đạt trạng thái `Status = "Đặt lịch thành công"` và `ID_Employee: []` (từ Web/App tạo mới hoặc sau khi CSKH xác nhận), Hệ thống 24h gọi API kích hoạt chia đơn (`schedule_id`) sang `Project-FixNow`. |
-| **Câu 2** | **Ai tiếp nhận, duyệt hoặc xử lý bước tiếp theo?** *(Secondary Actor)* | Câu 4 & `DEC-02`, `DEC-04` | **Kỹ thuật viên nội bộ (`ACT-01`):** Nhân viên thuộc danh sách nhận đơn tại nhà (`is_eligible = true`) chủ động bật/tắt trạng thái trực (`is_available`) của mình và bấm **Nhận đơn** hoặc **Bỏ qua** trên màn hình/popup đếm ngược **30 giây**. |
+| **Câu 2** | **Ai tiếp nhận, duyệt hoặc xử lý bước tiếp theo?** *(Secondary Actor)* | Câu 4 & `DEC-02`, `DEC-04` | **Kỹ thuật viên nội bộ (`ACT-01`):** Nhân viên có mặt trong bảng danh sách nhận đơn tại nhà (`EmployeesAvailability`) chủ động bật/tắt trạng thái trực (`is_available`) của mình và bấm **Nhận đơn** hoặc **Bỏ qua** trên màn hình/popup đếm ngược **30 giây**. |
 | **Câu 3** | **Ai xem báo cáo, giám sát và ra quyết định?** *(Supervisory Actor)* | `DEC-03` | **Không phát sinh màn hình giám sát riêng:** Lịch sử kết quả chia đơn ghi trực tiếp vào `Schedule.HistoryAction` sẵn có của Hệ thống 24h; loại bỏ hoàn toàn màn hình Theo dõi chia đơn dư thừa. |
 | **Câu 4** | **Khách hàng / Người dùng cuối tương tác trực tiếp hay gián tiếp?** *(Self-service User vs Data Entity)* | Câu 2 & `DEC-01` | **Tương tác GIÁN TIẾP 100%:** Khách hàng đặt lịch qua App/Website hoặc qua CSKH tạo bản ghi bên bảng `Schedule` của Hệ thống 24h ➔ **Loại Khách hàng khỏi Actor**. |
 | **Câu 5** | **Hệ thống có trao đổi dữ liệu tự động với bên thứ 3 nào không?** *(External System Actor)* | Câu 1 & `DEC-01`, `DEC-05` | Có **2 Hệ thống ngoài (`External Systems`)**:<br>1. **Hệ thống 24h (`EXT-01`):** Gửi `schedule_id` cần chia đơn; chia sẻ DB `group24h` (`UserToken`, `Permission`) & DB `suachualaptop24h` (`Schedule`, `Employee`, `GroupUser`, `Branch`, `EmployeeLatestLocation`, `CountSchedule`).<br>2. **Dịch vụ Bản đồ & Thông báo đẩy (`EXT-02`):** Phân giải `PositionUser` sang tọa độ GPS (`Geocoding`) và đẩy thông báo 30s qua Firebase FCM / Socket. |
-| **Câu 6** | **Có nghiệp vụ nào tự động chạy ngầm theo thời gian/hàng đợi không?** *(Automated Process / Background Job)* | Câu 3 (`OBJ-02`) & `DEC-04` | **1 Tác vụ tự động duy nhất (`AUTO-01`) — Tiến trình điều phối bắn đơn xoay vòng 30s:** Lọc KTV thỏa `is_eligible = true` + `is_available = true` + không đang bị khóa popup 30s + Online GPS (`<= 15p`) trong bán kính `.env` (xếp gần ➔ xa) ➔ Khóa nguyên tử 30s & bắn tuần tự (`KTV A ➔ KTV B`) ➔ Không ai nhận thì giữ nguyên `Status = "Đặt lịch thành công"` và `ID_Branch` trên `Schedule`. |
-| **Câu 7** | **Ai quản trị tài khoản, phân quyền và cấu hình nền tảng?** *(System Admin)* | Câu 3 (`OBJ-01`) & `DEC-02`, `DEC-05` | **Quản trị viên (`ACT-02`):** Được phân quyền qua bảng `Permission` (`group24h`), thực hiện **Thiết lập động danh sách nhân viên có thể nhận đơn tại nhà** (`is_eligible` & bật/tắt hộ `is_available`). Tài khoản kế thừa `UserToken`, còn tham số hằng số đặt trong `.env`. |
+| **Câu 6** | **Có nghiệp vụ nào tự động chạy ngầm theo thời gian/hàng đợi không?** *(Automated Process / Background Job)* | Câu 3 (`OBJ-02`) & `DEC-04` | **1 Tác vụ tự động duy nhất (`AUTO-01`) — Tiến trình điều phối bắn đơn xoay vòng 30s:** Lọc KTV có mặt trong `EmployeesAvailability` thỏa `is_available = true` + không đang bị khóa popup 30s + Online GPS (`<= 15p`) trong bán kính `.env` (xếp gần ➔ xa) ➔ Khóa nguyên tử 30s & bắn tuần tự (`KTV A ➔ KTV B`) ➔ Không ai nhận thì giữ nguyên `Status = "Đặt lịch thành công"` và `ID_Branch` trên `Schedule`. |
+| **Câu 7** | **Ai quản trị tài khoản, phân quyền và cấu hình nền tảng?** *(System Admin)* | Câu 3 (`OBJ-01`) & `DEC-02`, `DEC-05` | **Quản trị viên (`ACT-02`):** Được phân quyền qua bảng `Permission` (`group24h`), thực hiện **Thiết lập động danh sách nhân viên có thể nhận đơn tại nhà** (thêm/xóa khỏi `EmployeesAvailability` & bật/tắt hộ `is_available`). Tài khoản kế thừa `UserToken`, còn tham số hằng số đặt trong `.env`. |
 
 ---
 
@@ -35,8 +35,8 @@
 
 | Mã Actor | Tên Actor chuẩn hóa | Nhóm phân loại | Vai trò & Phạm vi Tương tác Chính với Hệ thống |
 |:---:|---|---|---|
-| **`ACT-01`** | **Kỹ thuật viên nội bộ** | Actor Con người (`Secondary`) | Nhân sự thuộc danh sách nhận đơn tại nhà (`is_eligible = true`) tự bật/tắt trạng thái trực (`is_available`) của mình và phản hồi **Nhận đơn / Bỏ qua** trên popup đếm ngược **30 giây**. |
-| **`ACT-02`** | **Quản trị viên** | Actor Con người (`Admin`) | Thiết lập động danh sách nhân viên có thể nhận đơn tại nhà (`is_eligible`) và điều chỉnh trạng thái trực (`is_available`) cho từng nhân viên. |
+| **`ACT-01`** | **Kỹ thuật viên nội bộ** | Actor Con người (`Secondary`) | Nhân sự có mặt trong bảng `EmployeesAvailability` tự bật/tắt trạng thái trực (`is_available`) của mình và phản hồi **Nhận đơn / Bỏ qua** trên popup đếm ngược **30 giây**. |
+| **`ACT-02`** | **Quản trị viên** | Actor Con người (`Admin`) | Thiết lập động danh sách nhân viên có thể nhận đơn tại nhà (thêm/xóa khỏi `EmployeesAvailability`) và điều chỉnh trạng thái trực (`is_available`) cho từng nhân viên. |
 | **`EXT-01`** | **Hệ thống 24h (`suachualaptop24h` & `noibo`)** | Actor Hệ thống ngoài (`Primary & External`) | Kích hoạt chia đơn (`schedule_id`) khi đơn tại nhà (`Type = 1`) đạt `"Đặt lịch thành công"`; cung cấp DB `UserToken`, `Permission`, `Schedule`, `Employee`, `GroupUser`, `Branch`, `EmployeeLatestLocation` và lưu cập nhật `Schedule`, `CountSchedule`. |
 | **`EXT-02`** | **Dịch vụ Bản đồ & Thông báo đẩy** | Actor Hệ thống ngoài (`External`) | Phân giải địa chỉ `PositionUser` sang tọa độ GPS (`Geocoding`) và bắn thông báo đẩy 30s qua Firebase FCM / Socket tới KTV. |
 
@@ -44,7 +44,7 @@
 
 | Mã Tác vụ | Tên Tác vụ Tự động (`Queue / Worker`) | Cơ chế Kích hoạt & Logic Xử lý Lõi |
 |:---:|---|---|
-| **`AUTO-01`** | **Tiến trình điều phối bắn đơn xoay vòng 30s** | Kích hoạt ngay sau khi nhận `schedule_id` hợp lệ và phân giải được tọa độ khách:<br>1. Lọc KTV thỏa đồng thời: `is_eligible = true` + `is_available = true` + không đang bị khóa popup 30s + Online GPS (`EmployeeLatestLocation.last_updated <= 15p`) trong bán kính `DISPATCH_RADIUS_KM`, xếp từ gần đến xa.<br>2. Khóa nguyên tử KTV trong 30s và bắn thông báo tuần tự (`KTV A ➔ KTV B`); quá 30s hoặc KTV bấm bỏ qua thì mở khóa người cũ, chuyển ngay sang người kế tiếp.<br>3. Hết danh sách không ai nhận ➔ kết thúc phiên, ghi `HistoryAction` và giữ nguyên `ID_Employee: []`, `Status = "Đặt lịch thành công"`, `ID_Branch` ban đầu trên `Schedule`. |
+| **`AUTO-01`** | **Tiến trình điều phối bắn đơn xoay vòng 30s** | Kích hoạt ngay sau khi nhận `schedule_id` hợp lệ và phân giải được tọa độ khách:<br>1. Lọc KTV có mặt trong `EmployeesAvailability` thỏa đồng thời: `is_available = true` + không đang bị khóa popup 30s + Online GPS (`EmployeeLatestLocation.last_updated <= 15p`) trong bán kính `DISPATCH_RADIUS_KM`, xếp từ gần đến xa.<br>2. Khóa nguyên tử KTV trong 30s và bắn thông báo tuần tự (`KTV A ➔ KTV B`); quá 30s hoặc KTV bấm bỏ qua thì mở khóa người cũ, chuyển ngay sang người kế tiếp.<br>3. Hết danh sách không ai nhận ➔ kết thúc phiên, ghi `HistoryAction` và giữ nguyên `ID_Employee: []`, `Status = "Đặt lịch thành công"`, `ID_Branch` ban đầu trên `Schedule`. |
 
 ---
 
@@ -84,7 +84,7 @@ flowchart LR
 
     subgraph K3["3. ĐỐI TƯỢNG BỊ LOẠI TRỪ KHỎI ACTOR — THỰC THỂ DỮ LIỆU"]
         direction TB
-        D1["<b>Bảng mới của FixNow (Đúng 2 Bảng gọn nhẹ)</b><br/>(TechnicianAvailability, DispatchSession - TTL 24h)"]
+        D1["<b>Bảng mới của FixNow (Đúng 2 Bảng gọn nhẹ)</b><br/>(EmployeesAvailability, DispatchSession)"]
         D2["<b>Bảng sẵn có của Hệ thống 24h</b><br/>(Schedule, Employee, GroupUser, Branch, EmployeeLatestLocation, CountSchedule, UserToken, Permission)"]
     end
 
