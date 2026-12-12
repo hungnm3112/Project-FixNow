@@ -1,0 +1,178 @@
+{
+	"info": {
+		"_postman_id": "c3e8a1b4-9d2f-4e1a-8b5c-240908550003",
+		"name": "Đặt lịch từ Website (POST /sessions/order-website)",
+		"description": "API Public tạo đơn đặt lịch sửa chữa từ Website (tương thích 1:1 với POST /Order-New-Schedule-Website của sc24h-core).\n\n- Không yêu cầu token đăng nhập.\n- Tự tìm/cập nhật hoặc tạo mới User theo SĐT.\n- Kiểm tra giới hạn tối đa 6 đơn đang mở trong ngày theo SĐT.\n- Lưu Schedule mới với Status='Đặt lịch thành công', ID_Employee=[], SourceCustomer='Website', CodeDiscount='WEBSITE_20k'.\n- Nếu Type=1 (sửa tại nhà), SchedulePoller sẽ tự động bắt đơn sau <= 3 giây để kích hoạt điều phối 30s.",
+		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+	},
+	"item": [
+		{
+			"name": "Đặt lịch từ Website (POST /sessions/order-website)",
+			"description": "Endpoint tương thích 1:1 với `POST /Order-New-Schedule-Website`.\n\n- URL qua Gateway: `POST {{base_url}}/sessions/order-website`\n- Hỗ trợ cả `application/json` và `application/x-www-form-urlencoded`.",
+			"item": [
+				{
+					"name": "[200] Đặt lịch sửa tại nhà thành công",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test('Status code is 200', function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"pm.test('Schedule created with valid Website defaults', function () {",
+									"    const doc = pm.response.json();",
+									"    pm.expect(doc).to.have.property('_id');",
+									"    pm.expect(doc).to.have.property('ID');",
+									"    pm.expect(doc.Status).to.eql('Đặt lịch thành công');",
+									"    pm.expect(doc.SourceCustomer).to.eql('Website');",
+									"    pm.expect(doc.CodeDiscount).to.eql('WEBSITE_20k');",
+									"    pm.expect(doc.MoneyCodeDiscount).to.eql(20000);",
+									"    pm.expect(doc.ID_Employee).to.be.an('array').that.is.empty;",
+									"    pm.collectionVariables.set('schedule_id', doc._id);",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"ID_Branch\": \"{{branch_id}}\",\n  \"DateScheduled\": \"2026-12-10 10:30:00\",\n  \"Address\": \"120 Trần Duy Hưng, Cầu Giấy, Hà Nội\",\n  \"FullName\": \"Nguyễn Văn A\",\n  \"Type\": \"1\",\n  \"Phone\": \"0329308373\",\n  \"Description\": \"Laptop bật không lên nguồn\"\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/sessions/order-website",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"sessions",
+								"order-website"
+							]
+						},
+						"description": "Tạo đơn sửa chữa tại nhà (`Type: \"1\"`) từ Website.\n\n**Input bắt buộc:** `ID_Branch`, `DateScheduled`, `Phone`.\n**Input tùy chọn:** `Type` (`1` = Tại nhà, mặc định `2` = Tại cửa hàng), `Address`, `FullName`, `Description`.\n\n**Output (`200 OK`):** Trả về nguyên document `Schedule` vừa lưu."
+					},
+					"response": []
+				},
+				{
+					"name": "[400] Thiếu thông tin bắt buộc (Missing Information)",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test('Status code is 400', function () {",
+									"    pm.response.to.have.status(400);",
+									"});",
+									"pm.test('Body is Missing Information', function () {",
+									"    pm.expect(pm.response.text()).to.eql('Missing Information');",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"FullName\": \"Nguyễn Văn A\",\n  \"Address\": \"120 Trần Duy Hưng, Cầu Giấy, Hà Nội\"\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/sessions/order-website",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"sessions",
+								"order-website"
+							]
+						},
+						"description": "Thiếu ít nhất 1 trong 3 trường bắt buộc (`ID_Branch`, `DateScheduled`, `Phone`) -> trả về `HTTP 400` text `\"Missing Information\"`."
+					},
+					"response": []
+				},
+				{
+					"name": "[400] Vượt giới hạn đặt lịch trong ngày",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test('Status code is 400', function () {",
+									"    pm.response.to.have.status(400);",
+									"});",
+									"pm.test('Body indicates schedule limit reached', function () {",
+									"    pm.expect(pm.response.text()).to.eql('Bạn đã đạt giới hạn đặt lịch!');",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"ID_Branch\": \"{{branch_id}}\",\n  \"DateScheduled\": \"2026-12-10 10:30:00\",\n  \"Address\": \"120 Trần Duy Hưng, Cầu Giấy, Hà Nội\",\n  \"FullName\": \"Nguyễn Văn A\",\n  \"Type\": \"1\",\n  \"Phone\": \"{{limit_reached_phone}}\",\n  \"Description\": \"Test vượt giới hạn 6 đơn/ngày\"\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/sessions/order-website",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"sessions",
+								"order-website"
+							]
+						},
+						"description": "Khi SĐT khách hàng đã có > 5 đơn đang mở trong ngày (chưa hủy / chưa thanh toán / chưa hoàn tính), API trả về `HTTP 400` text `\"Bạn đã đạt giới hạn đặt lịch!\"`."
+					},
+					"response": []
+				}
+			]
+		}
+	],
+	"variable": [
+		{
+			"key": "base_url",
+			"value": "http://localhost:9000/api/v1/schedule-dispatches",
+			"type": "string"
+		},
+		{
+			"key": "branch_id",
+			"value": "614e8868571b99026b947633",
+			"type": "string"
+		},
+		{
+			"key": "limit_reached_phone",
+			"value": "0329308373",
+			"type": "string"
+		},
+		{
+			"key": "schedule_id",
+			"value": "",
+			"type": "string"
+		}
+	]
+}

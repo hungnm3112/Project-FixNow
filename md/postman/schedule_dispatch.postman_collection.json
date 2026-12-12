@@ -1,0 +1,414 @@
+{
+	"openapi": "3.0.0",
+	"info": {
+		"title": "Dịch vụ tại nhà",
+		"version": "1.1.0",
+		"description": "**Services:** `npm run server_schedule_dispatch`\n\nSử dụng **Services tasks**: `npm run server_tasks` (Tái sử dụng hàm tìm kiếm nhân viên).\n\n**Cơ chế điều phối Phân hệ 2:**\n- Chỉ bắn đơn trong ca làm việc KTV (`08:00 - 19:00` VN) khi `DateScheduled` sắp tới `<= DISPATCH_LEAD_TIME_MINUTES` (gom đơn ngoài giờ `19:00 -> 08:00` bắn lúc `08:00` sáng).\n- Quét & bắn đồng thời (Broadcast) 3 đợt bán kính mở rộng `DISPATCH_RADIUS_TIERS_KM` (`3km -> 7km -> 10km`), thời gian chờ mỗi đợt lấy động từ `OFFER_TIMEOUT_MS` trong `.env`.\n- Loại trừ KTV đang có đơn sửa tại nhà (`Type = 1`) hôm nay ở trạng thái `Nhân viên kiểm tra` hoặc `Đang sửa`.\n- Hỗ trợ KTV hủy đơn đã nhận (khi đang ở `Nhân viên kiểm tra`) để hệ thống tự động bắn lại."
+	},
+	"servers": [
+		{
+			"url": "http://localhost:9000/api/v1/schedule-dispatches"
+		}
+	],
+	"paths": {
+		"/employees": {
+			"post": {
+				"summary": "Thêm nhân viên vào danh sách",
+				"responses": {},
+				"tags": [
+					"Thêm nhân viên (POST /employees)"
+				],
+				"description": "Lưu cơ sở / chức vụ / SĐT / tên của nhân viên test vào biến cho các mục lọc và tìm kiếm.",
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"properties": {
+									"employee_id": {
+										"type": "string"
+									}
+								}
+							},
+							"example": {
+								"employee_id": "63355eb6765cd0219b754fa8"
+							}
+						}
+					}
+				}
+			},
+			"get": {
+				"summary": "Lấy danh sách mặc định",
+				"responses": {},
+				"tags": [
+					"Danh sách DVTN (GET /employees)"
+				],
+				"description": "Mặc định 20 items - 1 page"
+			}
+		},
+		"/employees/filter-options": {
+			"get": {
+				"summary": "Cơ sở + chức vụ đang có trong danh sách",
+				"responses": {},
+				"tags": [
+					"Danh sách giá trị lọc hiện tại (GET /employees/filter-options)"
+				]
+			}
+		},
+		"/employees/{test_employee_id}/availability": {
+			"patch": {
+				"summary": "Bật/tắt trạng thái nhận đơn",
+				"responses": {},
+				"tags": [
+					"Bật tắt trạng thái của nhân viên (PATCH /employees/:employee_id/availability)"
+				],
+				"description": "\"is_available\": true | false",
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"properties": {
+									"is_available": {
+										"type": "boolean"
+									}
+								}
+							},
+							"example": {
+								"is_available": true
+							}
+						}
+					}
+				}
+			},
+			"parameters": [
+				{
+					"name": "test_employee_id",
+					"in": "path",
+					"required": true,
+					"schema": {
+						"type": "string"
+					},
+					"example": "63355eb6765cd0219b754fa8"
+				}
+			]
+		},
+		"/employees/abc/availability": {
+			"patch": {
+				"summary": "employee_id sai định dạng",
+				"responses": {},
+				"tags": [
+					"Bật tắt trạng thái của nhân viên (PATCH /employees/:employee_id/availability)"
+				],
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"properties": {
+									"is_available": {
+										"type": "boolean"
+									}
+								}
+							},
+							"example": {
+								"is_available": true
+							}
+						}
+					}
+				}
+			}
+		},
+		"/employees/me": {
+			"get": {
+				"summary": "Xem trạng thái tài khoản cá nhân",
+				"responses": {},
+				"tags": [
+					"Tự bật / tắt trạng thái nhận đơn cá nhân"
+				],
+				"description": "Tài khoản nhân viên cần được thêm vào danh sách DVTN nhận đơn  \nKiểm tra tài khoản cá nhân hiện tại có thuộc danh sách DVTN ko? và có đang bật trạng thái sẵn sàng nhận đơn không?"
+			}
+		},
+		"/employees/me/availability": {
+			"patch": {
+				"summary": "Tự bật trạng thái nhận đơn",
+				"responses": {},
+				"tags": [
+					"Tự bật / tắt trạng thái nhận đơn cá nhân"
+				],
+				"description": "\"is_available\":true | false",
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"properties": {
+									"is_available": {
+										"type": "boolean"
+									}
+								}
+							},
+							"example": {
+								"is_available": true
+							}
+						}
+					}
+				}
+			}
+		},
+		"/employees/{test_employee_id}": {
+			"delete": {
+				"summary": "Xóa nhân viên",
+				"responses": {},
+				"tags": [
+					"Xóa khỏi danh sách (DELETE /employees/:employee_id)"
+				]
+			},
+			"parameters": [
+				{
+					"name": "test_employee_id",
+					"in": "path",
+					"required": true,
+					"schema": {
+						"type": "string"
+					},
+					"example": "63355eb6765cd0219b754fa8"
+				}
+			]
+		},
+		"/employees/abc": {
+			"delete": {
+				"summary": "employee_id không phù hợp",
+				"responses": {},
+				"tags": [
+					"Xóa khỏi danh sách (DELETE /employees/:employee_id)"
+				]
+			}
+		},
+		"/sessions": {
+			"post": {
+				"summary": "[201] Khởi tạo phiên điều phối thành công",
+				"parameters": [
+					{
+						"name": "token",
+						"in": "header",
+						"schema": {
+							"type": "string"
+						},
+						"example": "{{token}}"
+					},
+					{
+						"name": "x-api-key",
+						"in": "header",
+						"schema": {
+							"type": "string"
+						},
+						"example": "{{internal_api_key}}"
+					}
+				],
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"required": [
+									"schedule_id"
+								],
+								"properties": {
+									"schedule_id": {
+										"type": "string"
+									}
+								}
+							},
+							"example": {
+								"schedule_id": "{{schedule_id}}"
+							}
+						}
+					}
+				},
+				"responses": {},
+				"tags": [
+					"Khởi tạo phiên điều phối (POST /sessions)"
+				],
+				"description": "Khởi tạo phiên điều phối cho một `schedule_id` sửa tại nhà (`Type = 1`, `Status = \"Đặt lịch thành công\"`, `ID_Employee = []`) trong khung giờ làm việc KTV (`08:00 - 19:00` VN) với `DateScheduled` thuộc `[19:00 hôm qua .. min(now + DISPATCH_LEAD_TIME_MINUTES, 19:00 hôm nay))`.\n\n- Nếu Geocode thành công: `dispatch_status = \"SEARCHING\"`, `current_round = 0`, có `customer_location.coordinates` `[lng, lat]`.\n- Nếu địa chỉ không phân giải được tọa độ: tạo phiên với `dispatch_status = \"KEPT_AT_BRANCH\"` và ghi log vào `Schedule.HistoryAction`."
+			}
+		},
+		"/sessions/{schedule_id}/rounds": {
+			"post": {
+				"summary": "[202] Kích hoạt chu kỳ bắn đồng thời 3 đợt (3km -> 7km -> 10km)",
+				"parameters": [
+					{
+						"name": "token",
+						"in": "header",
+						"schema": {
+							"type": "string"
+						},
+						"example": "{{token}}"
+					},
+					{
+						"name": "x-api-key",
+						"in": "header",
+						"schema": {
+							"type": "string"
+						},
+						"example": "{{internal_api_key}}"
+					}
+				],
+				"responses": {},
+				"tags": [
+					"Kích hoạt bắn đồng thời 3 đợt (POST /sessions/:schedule_id/rounds)"
+				],
+				"description": "Trả về ngay `202 Accepted` và thực thi ngầm chu kỳ bắn đồng thời theo 3 đợt bán kính `DISPATCH_RADIUS_TIERS_KM` (mặc định `3km -> 7km -> 10km`):\n- Loại trừ các KTV đang có đơn sửa tại nhà (`Type = 1`) với `DateScheduled` trong ngày hôm nay ở trạng thái `Nhân viên kiểm tra` hoặc `Đang sửa`.\n- Nếu đợt hiện tại có `0` KTV đủ điều kiện: nhảy thẳng ngay lập tức sang đợt bán kính lớn hơn (không chờ timeout).\n- Nếu đợt có `>= 1` KTV: bắn đồng thời cho toàn bộ KTV trong đợt, đếm ngược theo `OFFER_TIMEOUT_MS` từ `.env`.\n- Hết cả 3 đợt không ai nhận: chuyển `dispatch_status = \"KEPT_AT_BRANCH\"` (đơn về cơ sở)."
+			},
+			"parameters": [
+				{
+					"name": "schedule_id",
+					"in": "path",
+					"required": true,
+					"schema": {
+						"type": "string"
+					},
+					"example": "{{schedule_id}}"
+				}
+			]
+		},
+		"/sessions/{schedule_id}/decision": {
+			"put": {
+				"summary": "[200] KTV phản hồi Nhận đơn (ACCEPT) hoặc Bỏ qua (REJECT)",
+				"parameters": [
+					{
+						"name": "token",
+						"in": "header",
+						"schema": {
+							"type": "string"
+						},
+						"example": "{{token}}"
+					}
+				],
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"required": [
+									"decision"
+								],
+								"properties": {
+									"decision": {
+										"type": "string",
+										"enum": [
+											"ACCEPT",
+											"REJECT"
+										]
+									}
+								}
+							},
+							"example": {
+								"decision": "ACCEPT"
+							}
+						}
+					}
+				},
+				"responses": {},
+				"tags": [
+					"Phản hồi Nhận đơn / Bỏ qua (PUT /sessions/:schedule_id/decision)"
+				],
+				"description": "Xử lý phản hồi của KTV nằm trong danh sách `current_offer_employee_ids` của đợt hiện tại trong hạn `OFFER_TIMEOUT_MS`:\n- **Khi `decision = \"ACCEPT\"`:** Khóa nguyên tử CAS + Mutex KTV chống xung đột. Người nhanh nhất thắng đơn (`ASSIGNED_EMPLOYEE`), ghi vào `Schedule.ID_Employee`, đổi `Schedule.Status = \"Nhân viên kiểm tra\"` và bắn Socket `TAKEN_BY_OTHER` đóng popup của toàn bộ KTV còn lại. Nếu người khác vừa nhận trước trả `409 ORDER_ALREADY_TAKEN`; nếu đang bận đơn tại nhà trong ngày trả `409 TECHNICIAN_BUSY`.\n- **Khi `decision = \"REJECT\"`:** Đóng popup trên các thiết bị của KTV đó; nếu 100% KTV trong đợt đều đã `REJECT` thì nhảy sớm sang đợt bán kính kế tiếp."
+			},
+			"parameters": [
+				{
+					"name": "schedule_id",
+					"in": "path",
+					"required": true,
+					"schema": {
+						"type": "string"
+					},
+					"example": "{{schedule_id}}"
+				}
+			]
+		},
+		"/sessions/{schedule_id}/cancel": {
+			"post": {
+				"summary": "[200] KTV hủy đơn đã nhận & kích hoạt bắn lại",
+				"parameters": [
+					{
+						"name": "token",
+						"in": "header",
+						"schema": {
+							"type": "string"
+						},
+						"example": "{{token}}"
+					}
+				],
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"properties": {
+									"reason": {
+										"type": "string",
+										"description": "Lý do KTV hủy nhận đơn (tối đa 300 ký tự)"
+									}
+								}
+							},
+							"example": {
+								"reason": "Xe hỏng giữa đường không kịp tới nhà khách"
+							}
+						}
+					}
+				},
+				"responses": {},
+				"tags": [
+					"KTV hủy đơn đã nhận & bắn lại (POST /sessions/:schedule_id/cancel)"
+				],
+				"description": "Cho phép KTV đang phụ trách đơn sửa tại nhà (`Type = 1`) hủy nhận đơn **chỉ khi đơn đang ở trạng thái `Nhân viên kiểm tra`**:\n- Hoàn trả `Schedule.Status = \"Đặt lịch thành công\"`, `Schedule.ID_Employee = []`, ghi `HistoryAction` kèm lý do và đồng bộ lại `CountSchedule`.\n- Đưa KTV vừa hủy vào `DispatchSession.canceled_employee_ids` (không bắn ngược lại cho người vừa hủy).\n- Nếu đang trong giờ làm việc (`08:00 - 19:00` VN): kích hoạt bắn lại ngay từ Đợt 1 (`3km -> 7km -> 10km`), trả `redispatch_mode = \"IMMEDIATE\"`.\n- Nếu ngoài giờ làm việc (`>= 19:00` hoặc `< 08:00` VN): hoãn bắn ban đêm, đợi `08:00` sáng hôm sau tự động bắn lại, trả `redispatch_mode = \"DEFERRED_NEXT_SHIFT\"`."
+			},
+			"parameters": [
+				{
+					"name": "schedule_id",
+					"in": "path",
+					"required": true,
+					"schema": {
+						"type": "string"
+					},
+					"example": "{{schedule_id}}"
+				}
+			]
+		},
+		"/sessions/current-offer": {
+			"get": {
+				"summary": "[200] Lấy thông tin đơn đang đếm ngược hiện tại của KTV",
+				"parameters": [
+					{
+						"name": "token",
+						"in": "header",
+						"schema": {
+							"type": "string"
+						},
+						"example": "{{token}}"
+					}
+				],
+				"responses": {},
+				"tags": [
+					"Lấy đơn đang đếm ngược hiện tại (GET /sessions/current-offer)"
+				],
+				"description": "Lấy thông tin đơn sửa tại nhà đang đếm ngược mà KTV (`req.auth._id`) nằm trong `current_offer_employee_ids`, chưa bấm `REJECT` và chưa hết hạn.\n\nTrả về `{ data: { session_id, schedule_id, customer_name, customer_phone, customer_address, customer_location, device_issue, scheduled_at, branch, distance_km, current_round, current_radius_km, offer_timeout_seconds, current_expired_at, remaining_seconds } }`, hoặc `{ data: null }` nếu không có đơn nào."
+			}
+		}
+	},
+	"components": {
+		"securitySchemes": {
+			"ApiKeyAuth": {
+				"type": "apiKey",
+				"in": "header",
+				"name": "token"
+			}
+		}
+	},
+	"security": [
+		{
+			"ApiKeyAuth": []
+		}
+	]
+}
